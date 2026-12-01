@@ -2,7 +2,7 @@ import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import { Server as SocketIOServer } from 'socket.io';
-import { getDb } from './db/database';
+import { closeDb, getDb } from './db/database';
 import { seedDatabase } from './db/seed';
 import { SchedulerEngine } from './scheduler/engine';
 import { TrafficSimulator } from './simulation/simulator';
@@ -10,7 +10,18 @@ import { createApiRouter } from './routes/api';
 import { getOverviewDashboardData } from './services/monitoringService';
 
 const PORT = Number(process.env.PORT ?? 4000);
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN ?? '*';
+
+function parseAllowedOrigins(raw: string | undefined): string | string[] {
+  const value = (raw ?? '*').trim();
+  if (!value || value === '*') return '*';
+  const origins = value
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  return origins.length === 1 ? origins[0] : origins.length > 1 ? origins : '*';
+}
+
+const CLIENT_ORIGIN = parseAllowedOrigins(process.env.CLIENT_ORIGIN);
 
 export function createApp() {
   const app = express();
@@ -40,6 +51,14 @@ export function createApp() {
   // Start automatic scheduler tick
   scheduler.start();
 
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'AgentQuota Backend',
+      status: 'ok',
+      health: '/api/health',
+    });
+  });
+
   app.use('/api', createApiRouter(db, scheduler, simulator, broadcast));
 
   io.on('connection', (socket) => {
@@ -54,8 +73,22 @@ export function createApp() {
 }
 
 if (require.main === module) {
-  const { server } = createApp();
+  const { server, io, scheduler, simulator } = createApp();
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`AgentQuota Backend listening on http://localhost:${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down AgentQuota Backend...`);
+    simulator.stop();
+    scheduler.stop();
+    io.close();
+    server.close(() => {
+      closeDb();
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }

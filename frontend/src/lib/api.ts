@@ -1,4 +1,10 @@
-const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
+function resolveApiBaseUrl(): string {
+  const raw = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
+  if (!raw) return '/api';
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
+}
+
+const BASE_URL = resolveApiBaseUrl();
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
