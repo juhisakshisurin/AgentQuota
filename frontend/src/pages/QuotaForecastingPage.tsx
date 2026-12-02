@@ -24,8 +24,11 @@ const TOOLTIP_STYLE = {
   borderColor: '#1e293b',
   borderRadius: '8px',
   fontSize: '12px',
-  color: '#f1f5f9',
+  color: '#ffffff',
 };
+
+const TOOLTIP_ITEM_STYLE = { color: '#ffffff' };
+const TOOLTIP_LABEL_STYLE = { color: '#ffffff' };
 
 const HORIZONS = [
   { label: '5 minutes', value: 5 },
@@ -140,7 +143,11 @@ export function QuotaForecastingPage({ refreshTrigger }: { refreshTrigger: numbe
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="label" stroke="#64748b" fontSize={10} />
               <YAxis stroke="#64748b" fontSize={11} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
               <Legend wrapperStyle={{ fontSize: '11px' }} />
               <ReferenceLine
                 y={forecast.maxQuota}
@@ -183,7 +190,11 @@ export function QuotaForecastingPage({ refreshTrigger }: { refreshTrigger: numbe
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="k" stroke="#64748b" fontSize={11} />
                 <YAxis stroke="#64748b" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Bar dataKey="pmf" name="P(X = k)" fill="#3b82f6" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -205,7 +216,11 @@ export function QuotaForecastingPage({ refreshTrigger }: { refreshTrigger: numbe
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="t" stroke="#64748b" fontSize={11} unit="m" />
                 <YAxis stroke="#64748b" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <Area
                   type="monotone"

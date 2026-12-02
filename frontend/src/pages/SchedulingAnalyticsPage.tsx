@@ -18,8 +18,11 @@ const TOOLTIP_STYLE = {
   borderColor: '#1e293b',
   borderRadius: '8px',
   fontSize: '12px',
-  color: '#f1f5f9',
+  color: '#ffffff',
 };
+
+const TOOLTIP_ITEM_STYLE = { color: '#ffffff' };
+const TOOLTIP_LABEL_STYLE = { color: '#ffffff' };
 
 export function SchedulingAnalyticsPage({ refreshTrigger }: { refreshTrigger: number }) {
   const [data, setData] = useState<any>(null);
@@ -107,7 +110,11 @@ export function SchedulingAnalyticsPage({ refreshTrigger }: { refreshTrigger: nu
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis dataKey="priority" stroke="#94a3b8" fontSize={12} />
               <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} />
+              <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
               <Legend wrapperStyle={{ fontSize: '11px' }} />
               <Bar dataKey="completed" name="Completed" stackId="a" fill="#22c55e" />
               <Bar dataKey="queued" name="Queued" stackId="a" fill="#3b82f6" />
@@ -238,7 +245,11 @@ export function SchedulingAnalyticsPage({ refreshTrigger }: { refreshTrigger: nu
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="metric" stroke="#94a3b8" fontSize={11} />
                 <YAxis stroke="#64748b" fontSize={11} domain={[0, 100]} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <Bar dataKey="FIFO" name="FIFO Policy" fill="#64748b" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="PriorityAware" name="Priority-Aware Policy" fill="#3b82f6" radius={[4, 4, 0, 0]} />

@@ -38,8 +38,11 @@ const TOOLTIP_STYLE = {
   borderColor: '#1e293b',
   borderRadius: '8px',
   fontSize: '12px',
-  color: '#f1f5f9',
+  color: '#ffffff',
 };
+
+const TOOLTIP_ITEM_STYLE = { color: '#ffffff' };
+const TOOLTIP_LABEL_STYLE = { color: '#ffffff' };
 
 export function OverviewPage({ data }: { data: OverviewData | null }) {
   if (!data) {
@@ -173,7 +176,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="time" stroke="#64748b" fontSize={11} />
                 <YAxis stroke="#64748b" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Area
                   type="monotone"
                   dataKey="quotaConsumed"
@@ -198,7 +205,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="time" stroke="#64748b" fontSize={11} />
                 <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Bar dataKey="requests" name="Requests" fill="#60a5fa" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -226,7 +237,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                   width={110}
                   tickFormatter={(v: string) => (v.length > 16 ? `${v.slice(0, 15)}…` : v)}
                 />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Bar
                   dataKey="consumedQuota"
                   name="Quota Units"
@@ -260,7 +275,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -289,7 +308,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -310,7 +333,11 @@ export function OverviewPage({ data }: { data: OverviewData | null }) {
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="label" stroke="#64748b" fontSize={10} />
                 <YAxis stroke="#64748b" fontSize={11} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <ReferenceLine
                   y={kpis.totalQuota}
