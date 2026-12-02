@@ -71,6 +71,7 @@ export class SchedulerEngine {
       this.timer = null;
     }
     if (!this.isRunning || this.isPaused) return;
+    if (process.env.VERCEL) return;
     const settings = this.getSettings();
     if (settings.scheduler_mode !== 'automatic') return;
 

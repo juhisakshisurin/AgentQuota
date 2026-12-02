@@ -75,7 +75,9 @@ export function getDb(dbPath?: string): DbClient {
   const resolvedPath =
     dbPath ||
     process.env.AGENTQUOTA_DB_PATH ||
-    path.join(__dirname, '..', '..', 'data', 'agentquota.db');
+    (process.env.VERCEL
+      ? path.join('/tmp', 'agentquota.db')
+      : path.join(__dirname, '..', '..', 'data', 'agentquota.db'));
 
   if (resolvedPath !== ':memory:') {
     const dir = path.dirname(resolvedPath);

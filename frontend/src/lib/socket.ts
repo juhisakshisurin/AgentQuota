@@ -18,8 +18,8 @@ export function getSocket(): Socket {
   if (!socket) {
     socket = io(resolveSocketUrl(), {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 20,
-      reconnectionDelay: 1000,
+      reconnectionAttempts: 3,
+      reconnectionDelay: 1500,
     });
   }
   return socket;

@@ -7,6 +7,7 @@ import { formatTime } from '@/lib/utils';
 export function Topbar({
   onOpenMobileMenu,
   connected,
+  connectionMode = connected ? 'socket' : 'disconnected',
   alertLevel,
   simulation,
   alerts,
@@ -15,6 +16,7 @@ export function Topbar({
 }: {
   onOpenMobileMenu: () => void;
   connected: boolean;
+  connectionMode?: 'socket' | 'polling' | 'disconnected';
   alertLevel: AlertLevel;
   simulation?: SimulationStatus;
   alerts: AlertRecord[];
@@ -66,7 +68,13 @@ export function Topbar({
         {/* Real-time connection indicator */}
         <Badge variant={connected ? 'success' : 'danger'}>
           {connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          <span className="hidden sm:inline">{connected ? 'Live Socket' : 'Disconnected'}</span>
+          <span className="hidden sm:inline">
+            {connectionMode === 'socket'
+              ? 'Live Socket'
+              : connectionMode === 'polling'
+                ? 'Live API'
+                : 'Disconnected'}
+          </span>
         </Badge>
 
         {/* Current Date & Time */}

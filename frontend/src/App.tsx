@@ -18,7 +18,8 @@ import { SettingsPage } from '@/pages/SettingsPage';
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [apiConnected, setApiConnected] = useState(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [agents, setAgents] = useState<AgentWithStats[]>([]);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
@@ -34,12 +35,17 @@ export function App() {
         api.getAgents(),
         api.getAlerts(),
       ]);
+      if (!ov || !ov.kpis) {
+        throw new Error('Backend API returned an invalid overview payload');
+      }
       setOverview(ov);
-      setAgents(ag.agents);
-      setAlerts(al.alerts);
+      setAgents(Array.isArray(ag?.agents) ? ag.agents : []);
+      setAlerts(Array.isArray(al?.alerts) ? al.alerts : []);
       setRefreshTrigger((t) => t + 1);
+      setApiConnected(true);
       setErrorBanner('');
     } catch (err) {
+      setApiConnected(false);
       setErrorBanner((err as Error).message || 'Unable to reach backend API');
     }
   }, []);
@@ -57,8 +63,8 @@ export function App() {
     loadCoreState();
     const socket = getSocket();
 
-    const onConnect = () => setConnected(true);
-    const onDisconnect = () => setConnected(false);
+    const onConnect = () => setSocketConnected(true);
+    const onDisconnect = () => setSocketConnected(false);
     const onStateUpdate = () => scheduleRefresh();
     const onSimStatus = (sim: any) => {
       setOverview((prev) => (prev ? { ...prev, simulation: sim } : prev));
@@ -71,7 +77,7 @@ export function App() {
     socket.on('request:created', onStateUpdate);
     socket.on('simulation:status', onSimStatus);
 
-    if (socket.connected) setConnected(true);
+    if (socket.connected) setSocketConnected(true);
 
     return () => {
       socket.off('connect', onConnect);
@@ -83,12 +89,22 @@ export function App() {
     };
   }, [loadCoreState, scheduleRefresh]);
 
+  // Automatic HTTP polling fallback when Socket.IO is unavailable (e.g. serverless deployment)
+  useEffect(() => {
+    if (socketConnected) return;
+    const interval = window.setInterval(() => {
+      loadCoreState();
+    }, 2500);
+    return () => window.clearInterval(interval);
+  }, [socketConnected, loadCoreState]);
+
   const handleAckAlert = async (id: string) => {
     await api.acknowledgeAlert(id);
     loadCoreState();
   };
 
   const unreadAlertsCount = alerts.filter((a) => !a.acknowledged).length;
+  const connectionMode = socketConnected ? 'socket' : apiConnected ? 'polling' : 'disconnected';
 
   return (
     <div className="flex min-h-screen bg-navy-950 text-slate-100">
@@ -97,15 +113,16 @@ export function App() {
         onSelect={setActiveTab}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
-        queuedCount={overview?.kpis.queuedRequests ?? 0}
+        queuedCount={overview?.kpis?.queuedRequests ?? 0}
         unreadAlertsCount={unreadAlertsCount}
       />
 
       <div className="flex flex-1 flex-col min-w-0">
         <Topbar
           onOpenMobileMenu={() => setMobileOpen(true)}
-          connected={connected}
-          alertLevel={overview?.kpis.alertLevel ?? 'Normal'}
+          connected={socketConnected || apiConnected}
+          connectionMode={connectionMode}
+          alertLevel={overview?.kpis?.alertLevel ?? 'Normal'}
           simulation={overview?.simulation}
           alerts={alerts}
           onAcknowledgeAlert={handleAckAlert}

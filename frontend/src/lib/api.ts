@@ -11,9 +11,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
     ...options,
   });
-  const data = await res.json().catch(() => ({}));
+  const contentType = res.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new Error((data && data.error) || `Request failed (${res.status})`);
+  }
+  if (!isJson || data === null) {
+    throw new Error(
+      `Expected JSON from ${BASE_URL}${path}, received "${contentType || 'unknown'}". Verify the backend API is reachable.`
+    );
   }
   return data as T;
 }

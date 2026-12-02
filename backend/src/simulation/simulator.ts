@@ -88,6 +88,7 @@ export class TrafficSimulator {
       this.timer = null;
     }
     if (this.state !== 'running') return;
+    if (process.env.VERCEL) return;
 
     const settings = getSettings(this.db);
     // Base interval 1800ms divided by simulation_speed, with slight exponential-like jitter
