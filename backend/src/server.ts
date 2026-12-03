@@ -59,7 +59,7 @@ export function createApp() {
     });
   });
 
-  app.use('/api', createApiRouter(db, scheduler, simulator, broadcast));
+  app.use('/api', createApiRouter(db, scheduler, simulator, broadcast, { runtimeMode: 'persistent' }));
 
   io.on('connection', (socket) => {
     socket.emit('state:initial', {

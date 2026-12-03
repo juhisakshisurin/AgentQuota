@@ -92,6 +92,17 @@ export function runMigrations(db: DbClient): void {
       updated_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS runtime_state (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      session_id TEXT NOT NULL DEFAULT '',
+      state_version INTEGER NOT NULL DEFAULT 0,
+      simulation_state TEXT NOT NULL CHECK(simulation_state IN ('stopped', 'running', 'paused')) DEFAULT 'stopped',
+      generated_count INTEGER NOT NULL DEFAULT 0,
+      scheduler_running INTEGER NOT NULL DEFAULT 1,
+      scheduler_paused INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_requests_agent_id ON api_requests(agent_id);
     CREATE INDEX IF NOT EXISTS idx_requests_timestamp ON api_requests(timestamp);
     CREATE INDEX IF NOT EXISTS idx_requests_status ON api_requests(processing_status);

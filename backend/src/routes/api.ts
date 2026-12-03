@@ -88,19 +88,61 @@ const settingsSchema = z
     { message: 'Alert thresholds must satisfy Warning < Critical < Near Exhaustion' }
   );
 
+export interface ApiRouterOptions {
+  runtimeMode?: 'persistent' | 'serverless';
+}
+
 export function createApiRouter(
   db: DbClient,
   scheduler: SchedulerEngine,
   simulator: TrafficSimulator,
-  broadcast: (event: string, payload?: unknown) => void
+  broadcast: (event: string, payload?: unknown) => void,
+  options: ApiRouterOptions = {}
 ): Router {
   const router = Router();
   const providerAdapter = new SimulatedProviderAdapter();
+  const runtimeMode: 'persistent' | 'serverless' =
+    options.runtimeMode ?? (process.env.VERCEL ? 'serverless' : 'persistent');
+
+  const processAutomaticSchedulerIfServerless = (maxSteps: number = 3) => {
+    if (runtimeMode !== 'serverless') return;
+    const schedStatus = scheduler.getStatus();
+    if (!schedStatus.isRunning || schedStatus.isPaused || schedStatus.mode !== 'automatic') return;
+    for (let i = 0; i < maxSteps; i++) {
+      const result = scheduler.processNextRequest();
+      if (!result.processed) break;
+    }
+  };
+
+  const buildBootstrapPayload = () => {
+    const overviewData = getOverviewDashboardData(db);
+    const simulation = simulator.getStatus();
+    const schedulerStatus = scheduler.getStatus();
+    const agents = listAgentsWithStats(db);
+    const alerts = db.prepare('SELECT * FROM alerts ORDER BY created_at DESC LIMIT 100').all();
+
+    return {
+      overview: {
+        ...overviewData,
+        simulation,
+        scheduler: schedulerStatus,
+        providerMode: providerAdapter.mode,
+        runtimeMode,
+      },
+      agents,
+      alerts,
+      simulation,
+      scheduler: schedulerStatus,
+      providerMode: providerAdapter.mode,
+      runtimeMode,
+    };
+  };
 
   router.get('/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
       timestamp: Date.now(),
+      runtimeMode,
       provider: {
         name: providerAdapter.providerName,
         mode: providerAdapter.mode,
@@ -108,6 +150,11 @@ export function createApiRouter(
       simulation: simulator.getStatus(),
       scheduler: scheduler.getStatus(),
     });
+  });
+
+  // Combined bootstrap payload (overview + agents + alerts in a single request)
+  router.get('/bootstrap', (_req: Request, res: Response) => {
+    res.json(buildBootstrapPayload());
   });
 
   // Overview Dashboard
@@ -118,6 +165,7 @@ export function createApiRouter(
       simulation: simulator.getStatus(),
       scheduler: scheduler.getStatus(),
       providerMode: providerAdapter.mode,
+      runtimeMode,
     });
   });
 
@@ -233,6 +281,7 @@ export function createApiRouter(
         isSimulated: true,
       });
       scheduler.scheduleNextTick();
+      processAutomaticSchedulerIfServerless(2);
       broadcast('request:created', created);
       broadcast('state:update', { reason: 'manual_request_created' });
       res.status(201).json({ request: created });
@@ -271,6 +320,7 @@ export function createApiRouter(
 
   router.post('/scheduler/start', (_req: Request, res: Response) => {
     scheduler.start();
+    processAutomaticSchedulerIfServerless(3);
     res.json({ scheduler: scheduler.getStatus() });
   });
 
@@ -281,6 +331,7 @@ export function createApiRouter(
 
   router.post('/scheduler/resume', (_req: Request, res: Response) => {
     scheduler.resume();
+    processAutomaticSchedulerIfServerless(3);
     res.json({ scheduler: scheduler.getStatus() });
   });
 
@@ -470,6 +521,7 @@ export function createApiRouter(
     tx();
     scheduler.resumeDeferredIfQuotaAvailable();
     scheduler.scheduleNextTick();
+    processAutomaticSchedulerIfServerless(3);
     broadcast('state:update', { reason: 'settings_updated' });
     res.json({ settings: getSettings(db), quota: getQuotaConfig(db) });
   });
@@ -480,33 +532,34 @@ export function createApiRouter(
       `UPDATE quota_configurations SET consumed_quota = 0, last_reset_at = ?, updated_at = ? WHERE id = 1`
     ).run(now, now);
     scheduler.resumeDeferredIfQuotaAvailable();
+    processAutomaticSchedulerIfServerless(5);
     broadcast('state:update', { reason: 'quota_reset' });
     res.json({ quota: getQuotaConfig(db) });
   });
 
   // Simulation Controls
   router.get('/simulation/status', (_req: Request, res: Response) => {
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
   });
 
   router.post('/simulation/start', (_req: Request, res: Response) => {
     simulator.start();
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
   });
 
   router.post('/simulation/pause', (_req: Request, res: Response) => {
     simulator.pause();
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
   });
 
   router.post('/simulation/resume', (_req: Request, res: Response) => {
     simulator.resume();
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
   });
 
   router.post('/simulation/stop', (_req: Request, res: Response) => {
     simulator.stop();
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
   });
 
   router.post('/simulation/speed', (req: Request, res: Response) => {
@@ -516,14 +569,53 @@ export function createApiRouter(
       return;
     }
     simulator.setSpeed(speed);
-    res.json({ simulation: simulator.getStatus() });
+    res.json({ simulation: simulator.getStatus(), runtimeMode });
+  });
+
+  // Explicit single-step simulation tick used by client-driven loop in serverless mode
+  router.post('/simulation/tick', (req: Request, res: Response) => {
+    try {
+      if (simulator.getStatus().state !== 'running') {
+        res.json({
+          generatedDelta: 0,
+          ...buildBootstrapPayload(),
+        });
+        return;
+      }
+
+      const requestedCount = Number(req.body?.count ?? 1);
+      const safeCount = Number.isFinite(requestedCount)
+        ? Math.max(1, Math.min(4, Math.round(requestedCount)))
+        : 1;
+      let generatedDelta = 0;
+      for (let i = 0; i < safeCount; i++) {
+        try {
+          simulator.generateSingleRequest();
+          generatedDelta += 1;
+        } catch {
+          break;
+        }
+      }
+      processAutomaticSchedulerIfServerless(Math.max(3, safeCount + 1));
+      res.json({
+        generatedDelta,
+        ...buildBootstrapPayload(),
+      });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   });
 
   router.post('/simulation/generate-one', (req: Request, res: Response) => {
     try {
       const agentId = typeof req.body?.agentId === 'string' ? req.body.agentId : undefined;
       const created = simulator.generateSingleRequest(agentId);
-      res.status(201).json({ request: created, simulation: simulator.getStatus() });
+      processAutomaticSchedulerIfServerless(2);
+      res.status(201).json({
+        request: created,
+        generatedDelta: 1,
+        ...buildBootstrapPayload(),
+      });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
@@ -533,7 +625,12 @@ export function createApiRouter(
     try {
       const count = Number(req.body?.count ?? 10);
       const created = simulator.generateBatchRequests(count);
-      res.status(201).json({ count: created.length, simulation: simulator.getStatus() });
+      processAutomaticSchedulerIfServerless(Math.min(12, created.length + 2));
+      res.status(201).json({
+        count: created.length,
+        generatedDelta: created.length,
+        ...buildBootstrapPayload(),
+      });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
@@ -541,7 +638,10 @@ export function createApiRouter(
 
   router.post('/simulation/reset-demo', (_req: Request, res: Response) => {
     simulator.resetDemoData();
-    res.json({ ok: true, simulation: simulator.getStatus() });
+    res.json({
+      ok: true,
+      ...buildBootstrapPayload(),
+    });
   });
 
   return router;

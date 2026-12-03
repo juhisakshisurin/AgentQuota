@@ -1,4 +1,5 @@
 import type { DbClient } from '../db/database';
+import { getRuntimeState, updateRuntimeState } from '../db/snapshot';
 import { v4 as uuidv4 } from 'uuid';
 import { ApiRequest, QuotaConfiguration, SystemSettings } from '../types';
 import { compareRequestsForScheduling } from './priority';
@@ -17,9 +18,32 @@ export class SchedulerEngine {
   private isPaused: boolean = false;
   private timer: NodeJS.Timeout | null = null;
   private onStateChange?: () => void;
+  private disableTimers: boolean = false;
 
-  constructor(private db: DbClient, onStateChange?: () => void) {
+  constructor(
+    private db: DbClient,
+    onStateChange?: () => void,
+    options: { disableTimers?: boolean } = {}
+  ) {
     this.onStateChange = onStateChange;
+    this.disableTimers = Boolean(options.disableTimers || process.env.VERCEL);
+  }
+
+  private clearTimer(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  public reloadFromDb(): void {
+    this.clearTimer();
+    const runtime = getRuntimeState(this.db);
+    this.isRunning = runtime.scheduler_running === 1;
+    this.isPaused = runtime.scheduler_paused === 1;
+    if (this.isRunning && !this.isPaused && !this.disableTimers && !process.env.VERCEL) {
+      this.scheduleNextTick();
+    }
   }
 
   public getStatus() {
@@ -35,22 +59,22 @@ export class SchedulerEngine {
   public start(): void {
     this.isRunning = true;
     this.isPaused = false;
+    updateRuntimeState(this.db, { scheduler_running: 1, scheduler_paused: 0 });
     this.scheduleNextTick();
     this.onStateChange?.();
   }
 
   public pause(): void {
     this.isPaused = true;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.clearTimer();
+    updateRuntimeState(this.db, { scheduler_paused: 1 });
     this.onStateChange?.();
   }
 
   public resume(): void {
     this.isRunning = true;
     this.isPaused = false;
+    updateRuntimeState(this.db, { scheduler_running: 1, scheduler_paused: 0 });
     this.resumeDeferredIfQuotaAvailable();
     this.scheduleNextTick();
     this.onStateChange?.();
@@ -59,25 +83,38 @@ export class SchedulerEngine {
   public stop(): void {
     this.isRunning = false;
     this.isPaused = false;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
+    this.clearTimer();
+    updateRuntimeState(this.db, { scheduler_running: 0, scheduler_paused: 0 });
+  }
+
+  public drainAutomaticQueue(maxSteps: number = 5): number {
+    if (!this.isRunning || this.isPaused) return 0;
+    const settings = this.getSettings();
+    if (settings.scheduler_mode !== 'automatic') return 0;
+
+    let processed = 0;
+    for (let i = 0; i < maxSteps; i++) {
+      const result = this.processNextRequest();
+      if (!result.processed) break;
+      processed += 1;
     }
+    return processed;
   }
 
   public scheduleNextTick(): void {
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.clearTimer();
     if (!this.isRunning || this.isPaused) return;
-    if (process.env.VERCEL) return;
+    if (this.disableTimers || process.env.VERCEL) return;
     const settings = this.getSettings();
     if (settings.scheduler_mode !== 'automatic') return;
 
     this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!this.isRunning || this.isPaused) return;
       this.processNextRequest();
-      this.scheduleNextTick();
+      if (this.isRunning && !this.isPaused) {
+        this.scheduleNextTick();
+      }
     }, settings.processing_speed_ms);
   }
 

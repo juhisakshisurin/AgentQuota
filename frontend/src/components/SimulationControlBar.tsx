@@ -1,23 +1,38 @@
 import React, { useState } from 'react';
 import { Play, Pause, Square, RotateCcw, Plus, Layers, Gauge } from 'lucide-react';
 import { SimulationStatus } from '@/types';
-import { api } from '@/lib/api';
 import { Badge, Button, Select } from '@/components/ui/primitives';
+
+export interface SimulationControlBarProps {
+  simulation?: SimulationStatus;
+  onStart: () => Promise<void>;
+  onPause: () => Promise<void>;
+  onResume: () => Promise<void>;
+  onStop: () => Promise<void>;
+  onSpeedChange: (speed: number) => Promise<void>;
+  onGenerateOne: () => Promise<void>;
+  onGenerateBatch: (count: number) => Promise<void>;
+  onResetDemo: () => Promise<void>;
+}
 
 export function SimulationControlBar({
   simulation,
-  onRefresh,
-}: {
-  simulation?: SimulationStatus;
-  onRefresh: () => void;
-}) {
+  onStart,
+  onPause,
+  onResume,
+  onStop,
+  onSpeedChange,
+  onGenerateOne,
+  onGenerateBatch,
+  onResetDemo,
+}: SimulationControlBarProps) {
   const [busy, setBusy] = useState(false);
 
-  const run = async (fn: () => Promise<any>) => {
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
     try {
       await fn();
-      onRefresh();
     } finally {
       setBusy(false);
     }
@@ -50,22 +65,46 @@ export function SimulationControlBar({
 
       <div className="flex flex-wrap items-center gap-2">
         {state === 'stopped' && (
-          <Button variant="success" size="sm" disabled={busy} onClick={() => run(api.simStart)}>
+          <Button
+            type="button"
+            variant="success"
+            size="sm"
+            disabled={busy}
+            onClick={() => run(onStart)}
+          >
             <Play className="h-3.5 w-3.5" /> Start Sim
           </Button>
         )}
         {state === 'running' && (
-          <Button variant="warning" size="sm" disabled={busy} onClick={() => run(api.simPause)}>
+          <Button
+            type="button"
+            variant="warning"
+            size="sm"
+            disabled={busy}
+            onClick={() => run(onPause)}
+          >
             <Pause className="h-3.5 w-3.5" /> Pause
           </Button>
         )}
         {state === 'paused' && (
-          <Button variant="success" size="sm" disabled={busy} onClick={() => run(api.simResume)}>
+          <Button
+            type="button"
+            variant="success"
+            size="sm"
+            disabled={busy}
+            onClick={() => run(onResume)}
+          >
             <Play className="h-3.5 w-3.5" /> Resume
           </Button>
         )}
         {state !== 'stopped' && (
-          <Button variant="danger" size="sm" disabled={busy} onClick={() => run(api.simStop)}>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            disabled={busy}
+            onClick={() => run(onStop)}
+          >
             <Square className="h-3.5 w-3.5" /> Stop
           </Button>
         )}
@@ -75,7 +114,8 @@ export function SimulationControlBar({
           <Select
             className="py-1 px-2 text-xs"
             value={simulation?.speed ?? 1}
-            onChange={(e) => run(() => api.simSpeed(Number(e.target.value)))}
+            disabled={busy}
+            onChange={(e) => run(() => onSpeedChange(Number(e.target.value)))}
           >
             <option value={0.5}>0.5x</option>
             <option value={1}>1x</option>
@@ -86,28 +126,31 @@ export function SimulationControlBar({
         </div>
 
         <Button
+          type="button"
           variant="primary"
           size="sm"
           disabled={busy}
-          onClick={() => run(() => api.simGenerateOne())}
+          onClick={() => run(onGenerateOne)}
         >
           <Plus className="h-3.5 w-3.5" /> +1 Request
         </Button>
 
         <Button
+          type="button"
           variant="secondary"
           size="sm"
           disabled={busy}
-          onClick={() => run(() => api.simGenerateBatch(10))}
+          onClick={() => run(() => onGenerateBatch(10))}
         >
           <Layers className="h-3.5 w-3.5" /> +10 Batch
         </Button>
 
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           disabled={busy}
-          onClick={() => run(api.simResetDemo)}
+          onClick={() => run(onResetDemo)}
           title="Reset demo data to clean initial state"
         >
           <RotateCcw className="h-3.5 w-3.5" /> Reset Demo

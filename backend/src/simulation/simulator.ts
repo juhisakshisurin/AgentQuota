@@ -1,4 +1,5 @@
 import type { DbClient } from '../db/database';
+import { getRuntimeState, updateRuntimeState } from '../db/snapshot';
 import { Agent, ApiRequest } from '../types';
 import { getSettings, recordIncomingRequest } from '../services/monitoringService';
 import { SchedulerEngine } from '../scheduler/engine';
@@ -19,13 +20,40 @@ const GENERIC_REQUEST_TYPES = ['llm.complete', 'vector.search', 'tool.invoke', '
 export class TrafficSimulator {
   private state: SimulationState = 'stopped';
   private timer: NodeJS.Timeout | null = null;
+  private runToken: number = 0;
   private generatedCount: number = 0;
+
+  private disableTimers: boolean = false;
 
   constructor(
     private db: DbClient,
     private scheduler: SchedulerEngine,
-    private broadcast: (event: string, payload?: unknown) => void
-  ) {}
+    private broadcast: (event: string, payload?: unknown) => void,
+    options: { disableTimers?: boolean } = {}
+  ) {
+    this.disableTimers = Boolean(options.disableTimers || process.env.VERCEL);
+    // Always boot in stopped state so simulation only starts on explicit user action
+    updateRuntimeState(this.db, { simulation_state: 'stopped' });
+    this.generatedCount = getRuntimeState(this.db).generated_count;
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  public reloadFromDb(): void {
+    this.runToken += 1;
+    this.clearTimer();
+    const runtime = getRuntimeState(this.db);
+    this.state = runtime.simulation_state;
+    this.generatedCount = runtime.generated_count;
+    if (this.state === 'running' && !this.disableTimers && !process.env.VERCEL) {
+      this.scheduleNext();
+    }
+  }
 
   public getStatus() {
     const settings = getSettings(this.db);
@@ -40,6 +68,11 @@ export class TrafficSimulator {
   public start(): void {
     if (this.state === 'running') return;
     this.state = 'running';
+    this.runToken += 1;
+    updateRuntimeState(this.db, {
+      simulation_state: 'running',
+      generated_count: this.generatedCount,
+    });
     this.scheduleNext();
     this.broadcast('simulation:status', this.getStatus());
   }
@@ -47,26 +80,35 @@ export class TrafficSimulator {
   public pause(): void {
     if (this.state !== 'running') return;
     this.state = 'paused';
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.runToken += 1;
+    this.clearTimer();
+    updateRuntimeState(this.db, {
+      simulation_state: 'paused',
+      generated_count: this.generatedCount,
+    });
     this.broadcast('simulation:status', this.getStatus());
   }
 
   public resume(): void {
     if (this.state === 'running') return;
     this.state = 'running';
+    this.runToken += 1;
+    updateRuntimeState(this.db, {
+      simulation_state: 'running',
+      generated_count: this.generatedCount,
+    });
     this.scheduleNext();
     this.broadcast('simulation:status', this.getStatus());
   }
 
   public stop(): void {
     this.state = 'stopped';
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.runToken += 1;
+    this.clearTimer();
+    updateRuntimeState(this.db, {
+      simulation_state: 'stopped',
+      generated_count: this.generatedCount,
+    });
     this.broadcast('simulation:status', this.getStatus());
   }
 
@@ -76,6 +118,7 @@ export class TrafficSimulator {
       .prepare('UPDATE system_settings SET simulation_speed = ?, updated_at = ? WHERE id = 1')
       .run(clamped, Date.now());
     if (this.state === 'running') {
+      this.runToken += 1;
       this.scheduleNext();
     }
     this.broadcast('simulation:status', this.getStatus());
@@ -83,25 +126,29 @@ export class TrafficSimulator {
   }
 
   private scheduleNext(): void {
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.clearTimer();
     if (this.state !== 'running') return;
-    if (process.env.VERCEL) return;
+    if (this.disableTimers || process.env.VERCEL) return;
 
     const settings = getSettings(this.db);
     // Base interval 1800ms divided by simulation_speed, with slight exponential-like jitter
     const baseMs = 1800 / Math.max(0.25, settings.simulation_speed);
     const jitter = baseMs * (0.6 + Math.random() * 0.8);
+    const token = this.runToken;
 
     this.timer = setTimeout(() => {
+      this.timer = null;
+      if (token !== this.runToken || this.state !== 'running') {
+        return;
+      }
       try {
         this.generateSingleRequest();
       } catch {
         // Ignore if all agents are inactive
       }
-      this.scheduleNext();
+      if (token === this.runToken && this.state === 'running') {
+        this.scheduleNext();
+      }
     }, Math.max(150, Math.round(jitter)));
   }
 
@@ -151,6 +198,10 @@ export class TrafficSimulator {
     });
 
     this.generatedCount += 1;
+    updateRuntimeState(this.db, {
+      simulation_state: this.state,
+      generated_count: this.generatedCount,
+    });
 
     // Ensure automatic scheduler picks it up
     this.scheduler.scheduleNextTick();
@@ -173,6 +224,7 @@ export class TrafficSimulator {
     this.generatedCount = 0;
     seedDatabase(this.db, true);
     this.scheduler.start();
+    this.broadcast('simulation:status', this.getStatus());
     this.broadcast('state:update', { reason: 'demo_reset' });
   }
 }

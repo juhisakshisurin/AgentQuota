@@ -226,6 +226,21 @@ export function seedDatabase(db: DbClient, forceReset: boolean = false): void {
       consumed,
       now
     );
+
+    const existingRuntime = db
+      .prepare('SELECT session_id, state_version FROM runtime_state WHERE id = 1')
+      .get() as { session_id: string; state_version: number } | undefined;
+
+    db.prepare(
+      `INSERT OR REPLACE INTO runtime_state (
+        id, session_id, state_version, simulation_state, generated_count,
+        scheduler_running, scheduler_paused, updated_at
+      ) VALUES (1, ?, ?, 'stopped', 0, 1, 0, ?)`
+    ).run(
+      existingRuntime?.session_id ?? '',
+      forceReset ? (existingRuntime?.state_version ?? 0) + 1 : existingRuntime?.state_version ?? 0,
+      now
+    );
   });
 
   tx();

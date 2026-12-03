@@ -92,6 +92,8 @@ export interface AlertRecord {
   created_at: number;
 }
 
+export type RuntimeMode = 'persistent' | 'serverless';
+
 export interface OverviewData {
   kpis: {
     totalQuota: number;
@@ -135,4 +137,16 @@ export interface OverviewData {
   simulation: SimulationStatus;
   scheduler: SchedulerStatus;
   providerMode: string;
+  runtimeMode?: RuntimeMode;
+}
+
+export interface BootstrapData {
+  overview: OverviewData;
+  agents: AgentWithStats[];
+  alerts: AlertRecord[];
+  simulation: SimulationStatus;
+  scheduler: SchedulerStatus;
+  providerMode: string;
+  runtimeMode: RuntimeMode;
+  generatedDelta?: number;
 }
